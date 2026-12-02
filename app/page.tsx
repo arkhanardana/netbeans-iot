@@ -29,7 +29,7 @@ interface SensorData {
   servo: number;
 }
 
-const GAS_THRESHOLD = 650;
+const GAS_THRESHOLD = 450;
 
 export default function Home() {
   const router = useRouter();
