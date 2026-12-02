@@ -29,7 +29,7 @@ interface SensorData {
   servo: number;
 }
 
-const GAS_THRESHOLD = 700;
+const GAS_THRESHOLD = 400;
 
 export default function Home() {
   const router = useRouter();
@@ -195,8 +195,8 @@ export default function Home() {
           <div className="flex items-center gap-5">
             <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border-4 border-black bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] sm:h-36 sm:w-36">
               <Image
-                src="/netbeans.png"
-                alt="Netbeans Logo"
+                src="/griyawaskitalogo.png"
+                alt="Griya Waskita Logo"
                 width={150}
                 height={150}
                 className="h-fit w-fit object-contain"
@@ -204,8 +204,8 @@ export default function Home() {
               />
             </div>
             <div>
-              <h1 className="text-3xl font-black tracking-tighter sm:text-5xl">
-                Smart Home Netbeans
+              <h1 className="font-charmonman text-3xl font-bold sm:text-5xl">
+                Griya Waskita
               </h1>
               <p className="mt-1 text-base font-bold text-gray-700">Monitoring Realtime IOT</p>
             </div>
@@ -271,7 +271,6 @@ export default function Home() {
               <div>
                 <h3 className="font-black text-lg uppercase tracking-tight">Jemuran</h3>
                 <p className="text-sm font-bold text-gray-500">
-                  {/* ===== LOGIKA DIBALIK ===== */}
                   Status saat ini: {sensorData.servo === 180 ? "Terbuka (180°)" : "Tertutup (0°)"}
                 </p>
                 {isRaining && (
@@ -295,13 +294,11 @@ export default function Home() {
                   onClick={handleToggleServo}
                   disabled={isToggling || isRaining}
                   className={`relative flex h-10 w-16 shrink-0 cursor-pointer items-center rounded-full border-4 border-black p-1 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] outline-none transition-colors duration-300 disabled:cursor-not-allowed disabled:opacity-50 ${
-                    // ===== WARNA TOMBOL DIBALIK =====
                     sensorData.servo === 180 ? "bg-[#51cf66]" : "bg-[#ff6b6b]"
                   }`}>
                   {/* Bulatan Knob (Kiri saat Buka, Kanan saat Tutup) */}
                   <div
                     className={`h-6 w-6 rounded-full border-4 border-black bg-white transition-transform duration-300 ease-in-out ${
-                      // ===== POSISI KNOB DIBALIK =====
                       sensorData.servo === 180 ? "translate-x-0" : "translate-x-[24px]"
                     }`}
                   />
@@ -329,7 +326,7 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-black bg-gray-100">
                   <Thermometer size={24} weight="bold" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                <span className="text-md font-bold uppercase tracking-widest text-gray-500">
                   Suhu Ruang
                 </span>
               </div>
@@ -350,7 +347,7 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-black bg-gray-100">
                   <Drop size={24} weight="bold" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                <span className="text-md font-bold uppercase tracking-widest text-gray-500">
                   Kelembapan
                 </span>
               </div>
@@ -371,7 +368,7 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-black bg-gray-100">
                   <Thermometer size={24} weight="bold" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest text-gray-500">
+                <span className="text-md font-bold uppercase tracking-widest text-gray-500">
                   Suhu Air
                 </span>
               </div>
@@ -395,7 +392,7 @@ export default function Home() {
                 <div className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-black bg-white">
                   <Wind size={24} weight="bold" />
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest opacity-70">Gas</span>
+                <span className="text-md font-bold uppercase tracking-widest opacity-70">Gas</span>
               </div>
               <div className="flex items-end gap-1">
                 <span className="text-5xl font-black tracking-tighter">{sensorData.gas}</span>
@@ -423,7 +420,7 @@ export default function Home() {
                     <Sun size={24} weight="bold" />
                   )}
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest opacity-70">
+                <span className="text-md font-bold uppercase tracking-widest opacity-70">
                   Cuaca
                 </span>
               </div>
@@ -437,7 +434,6 @@ export default function Home() {
               <span className="text-xs font-bold uppercase tracking-wider">
                 Servo: {sensorData.servo}°
               </span>
-              {/* ===== LOGIKA DIBALIK ===== */}
               <span className="text-xs font-bold opacity-60">
                 {sensorData.servo === 180 ? "TERBUKA" : "TERTUTUP"}
               </span>
@@ -458,7 +454,7 @@ export default function Home() {
                     <Bell size={24} weight="bold" />
                   )}
                 </div>
-                <span className="text-xs font-bold uppercase tracking-widest opacity-70">
+                <span className="text-md font-bold uppercase tracking-widest opacity-70">
                   Buzzer
                 </span>
               </div>

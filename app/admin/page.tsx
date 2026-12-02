@@ -52,7 +52,7 @@ export default function LoginPage() {
               name="email"
               type="email"
               required
-              placeholder="admin@netbeans.com"
+              placeholder="admin@admin.com"
               className="rounded-lg border-2 border-black bg-gray-50 px-4 py-3 font-medium outline-none transition-shadow focus:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]"
             />
           </div>

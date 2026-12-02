@@ -36,12 +36,15 @@ const char* MQTT_PASSWORD =
 const char* MQTT_TOPIC =
   "iot/esp8266/data";
 
+const char* MQTT_CMD_TOPIC =
+  "iot/esp8266/cmd";
+
 // =====================================================
 // PIN
 // =====================================================
 
 // DHT11
-#define DHT_PIN D1
+#define DHT_PIN D4
 
 // DS18B20
 #define ONE_WIRE_BUS D2
@@ -59,17 +62,30 @@ const char* MQTT_TOPIC =
 #define SERVO_PIN D7
 
 // =====================================================
+// TELEGRAM ALERT
+// =====================================================
+
+const char* TELEGRAM_BOT_TOKEN =
+  "9087700556:AAHwepNw64bTWPv2XsA9VCv_DLO9lC59m-U";
+
+const char* TELEGRAM_CHAT_ID =
+  "5739419770";
+
+// Jeda minimal antar alert untuk kondisi yang sama (ms)
+#define ALERT_COOLDOWN_MS 60000UL
+
+// =====================================================
 // BATAS GAS
 // =====================================================
 
-#define GAS_THRESHOLD 500
+#define GAS_THRESHOLD 400
 
 // =====================================================
 // POSISI SERVO
 // =====================================================
 
-#define SERVO_OPEN 0
-#define SERVO_CLOSE 90
+#define SERVO_OPEN 180
+#define SERVO_CLOSE 0
 
 // =====================================================
 // SENSOR SETUP
@@ -91,6 +107,18 @@ Servo jemuranServo;
 
 // Status jemuran
 bool jemuranTertutup = false;
+bool manualOverride = false;
+bool forcePublish = false;
+
+// Interval baca sensor & publish MQTT (ms)
+#define PUBLISH_INTERVAL_MS 2000UL
+unsigned long lastPublishTime = 0;
+
+// Status alert Telegram (anti-spam)
+bool rainAlertSent = false;
+unsigned long lastRainAlertTime = 0;
+bool gasAlertSent = false;
+unsigned long lastGasAlertTime = 0;
 
 // =====================================================
 // MQTT
@@ -155,6 +183,14 @@ void connectMQTT() {
       Serial.print("MQTT Broker : ");
       Serial.println(MQTT_SERVER);
 
+      if (mqttClient.subscribe(MQTT_CMD_TOPIC)) {
+        Serial.print("Subscribe   : ");
+        Serial.println(MQTT_CMD_TOPIC);
+      } else {
+        Serial.print("Subscribe GAGAL: ");
+        Serial.println(MQTT_CMD_TOPIC);
+      }
+
     } else {
 
       Serial.print(" GAGAL, rc=");
@@ -164,6 +200,141 @@ void connectMQTT() {
 
       delay(5000);
     }
+  } 
+}
+
+void mqttCallback(char* topic, byte* payload, unsigned int length) {
+  String msg = "";
+  msg.reserve(length + 1);
+  for (unsigned int i = 0; i < length; i++) {
+    msg += (char)payload[i];
+  }
+
+  Serial.print("MQTT Masuk [");
+  Serial.print(topic);
+  Serial.print("]: ");
+  Serial.println(msg);
+
+  if (String(topic) != MQTT_CMD_TOPIC) {
+    return;
+  }
+
+  int valueIdx = msg.indexOf("\"value\"");
+  if (msg.indexOf("\"servo\"") == -1 || valueIdx == -1) {
+    return;
+  }
+
+  int colonIdx = msg.indexOf(':', valueIdx);
+  if (colonIdx == -1) {
+    return;
+  }
+
+  String valStr = msg.substring(colonIdx + 1);
+  valStr.trim();
+
+  if (valStr.length() == 0 || (!isDigit(valStr[0]) && valStr[0] != '-')) {
+    return;
+  }
+
+  int targetServo = valStr.toInt();
+
+  if (targetServo == SERVO_OPEN) {
+    if (digitalRead(RAINDROP_PIN) == LOW) {
+      Serial.println("Perintah buka ditolak: sedang hujan.");
+      return;
+    }
+    jemuranServo.write(SERVO_OPEN);
+    jemuranTertutup = false;
+    manualOverride = false;
+    forcePublish = true;
+    Serial.println("Perintah MQTT: Jemuran DIBUKA (180 deg)");
+  } else if (targetServo == SERVO_CLOSE) {
+    jemuranServo.write(SERVO_CLOSE);
+    jemuranTertutup = true;
+    manualOverride = true;
+    forcePublish = true;
+    Serial.println("Perintah MQTT: Jemuran DITUTUP (0 deg)");
+  } else {
+    Serial.println("Perintah MQTT diabaikan: nilai servo harus 0 atau 180.");
+  }
+}
+
+// =====================================================
+// TELEGRAM
+// =====================================================
+
+bool kirimTelegram(String pesan) {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Telegram gagal: WiFi tidak terhubung.");
+    return false;
+  }
+
+  WiFiClientSecure tgClient;
+  tgClient.setInsecure();
+  tgClient.setBufferSizes(4096, 1024);
+  tgClient.setTimeout(5000);
+
+  if (!tgClient.connect("api.telegram.org", 443)) {
+    Serial.println("Telegram gagal: tidak bisa konek ke api.telegram.org");
+    return false;
+  }
+
+  // Escape karakter khusus JSON pada pesan
+  pesan.replace("\\", "\\\\");
+  pesan.replace("\"", "\\\"");
+  pesan.replace("\n", "\\n");
+
+  String body =
+    "{\"chat_id\":\"" + String(TELEGRAM_CHAT_ID) +
+    "\",\"text\":\"" + pesan + "\"}";
+
+  tgClient.print(
+    "POST /bot" + String(TELEGRAM_BOT_TOKEN) + "/sendMessage HTTP/1.1\r\n" +
+    "Host: api.telegram.org\r\n" +
+    "Content-Type: application/json\r\n" +
+    "Connection: close\r\n" +
+    "Content-Length: " + String(body.length()) + "\r\n\r\n" +
+    body
+  );
+
+  unsigned long start = millis();
+  while (tgClient.connected() && !tgClient.available()) {
+    if (millis() - start > 5000) {
+      Serial.println("Telegram timeout menunggu respons.");
+      tgClient.stop();
+      return false;
+    }
+    delay(10);
+  }
+
+  String statusLine = tgClient.readStringUntil('\n');
+  statusLine.trim();
+  Serial.print("Telegram HTTP: ");
+  Serial.println(statusLine);
+
+  tgClient.stop();
+  return statusLine.indexOf("200") != -1;
+}
+
+void prosesAlertTelegram(
+  bool kondisiAktif,
+  bool &sudahTerkirim,
+  unsigned long &waktuTerakhirKirim,
+  const String &pesan
+) {
+  unsigned long sekarang = millis();
+  if (kondisiAktif) {
+    if (
+      !sudahTerkirim &&
+      (waktuTerakhirKirim == 0 || sekarang - waktuTerakhirKirim >= ALERT_COOLDOWN_MS)
+    ) {
+      if (kirimTelegram(pesan)) {
+        sudahTerkirim = true;
+        waktuTerakhirKirim = sekarang;
+      }
+    }
+  } else {
+    sudahTerkirim = false;
   }
 }
 
@@ -274,6 +445,7 @@ void setup() {
     MQTT_SERVER,
     MQTT_PORT
   );
+  mqttClient.setCallback(mqttCallback);
 
   Serial.println();
   Serial.println("Semua sensor siap.");
@@ -297,6 +469,14 @@ void loop() {
   }
 
   mqttClient.loop();
+
+  unsigned long now = millis();
+  if (!forcePublish && lastPublishTime != 0 && (now - lastPublishTime < PUBLISH_INTERVAL_MS)) {
+    delay(10);
+    return;
+  }
+  forcePublish = false;
+  lastPublishTime = now;
 
   // ===================================================
   // BACA DHT11
@@ -353,21 +533,22 @@ void loop() {
 
   if (hujan) {
 
-    // Hujan terdeteksi
-     if (!jemuranTertutup) {
+    // Hujan terdeteksi: selalu tutup jemuran dan reset mode manual
+    manualOverride = false;
+    if (!jemuranTertutup) {
 
-    Serial.println("HUJAN TERDETEKSI!");
-    Serial.println("Jemuran ditutup...");
+      Serial.println("HUJAN TERDETEKSI!");
+      Serial.println("Jemuran ditutup...");
 
-    jemuranServo.write(90);
+      jemuranServo.write(SERVO_CLOSE);
 
-    jemuranTertutup = true;
-  }
+      jemuranTertutup = true;
+    }
 
   } else {
 
-    // Tidak hujan
-    if (jemuranTertutup) {
+    // Tidak hujan: buka otomatis hanya jika tidak sedang ditutup manual
+    if (jemuranTertutup && !manualOverride) {
 
       Serial.println();
       Serial.println("Hujan berhenti.");
@@ -402,6 +583,29 @@ void loop() {
       LOW
     );
   }
+
+  // ===================================================
+  // KIRIM ALERT TELEGRAM (HUJAN & GAS)
+  // ===================================================
+
+  prosesAlertTelegram(
+    hujan,
+    rainAlertSent,
+    lastRainAlertTime,
+    "PERINGATAN HUJAN - Griya Waskita\n"
+    "Hujan terdeteksi oleh sensor!\n"
+    "Jemuran otomatis ditutup (Servo: " +
+      String(jemuranTertutup ? SERVO_CLOSE : SERVO_OPEN) + " deg)."
+  );
+
+  prosesAlertTelegram(
+    buzzerStatus,
+    gasAlertSent,
+    lastGasAlertTime,
+    "BAHAYA KEBOCORAN GAS - Griya Waskita\n"
+    "Nilai gas: " + String(gasValue) + " (Batas: " + String(GAS_THRESHOLD) + ")\n"
+    "Buzzer: ON"
+  );
 
   // ===================================================
   // SERIAL MONITOR
@@ -480,11 +684,11 @@ void loop() {
 
   if (jemuranTertutup) {
 
-    Serial.println("90° - TERTUTUP");
+    Serial.println("0° - TERTUTUP");
 
   } else {
 
-    Serial.println("0° - TERBUKA");
+    Serial.println("180° - TERBUKA");
   }
 
   Serial.println("==============================");
@@ -588,10 +792,4 @@ void loop() {
   Serial.println(
     "------------------------------"
   );
-
-  // ===================================================
-  // DELAY
-  // ===================================================
-
-  delay(2000);
 }
