@@ -9,6 +9,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-plus-jakarta);
+  --font-charmonman: var(--font-charmonman);
 }
 
 @media (prefers-color-scheme: dark) {
